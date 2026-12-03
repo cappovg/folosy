@@ -2,6 +2,33 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
+<meta name="app-build" content="20261203-2015">
+<script>
+(function () {
+    // Auto-update: on every launch/resume, ask the server for the newest page (bypassing any cache) and reload once if its build stamp differs.
+    var cur = (document.querySelector('meta[name="app-build"]') || {}).content || '';
+    var last = 0;
+    function check() {
+        var now = Date.now();
+        if (now - last < 20000) return;
+        last = now;
+        var base = location.href.split('#')[0].split('?')[0];
+        fetch(base + '?_=' + now, { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+            var m = t.match(/<meta name="app-build" content="([^"]*)"/);
+            if (!m || m[1] === cur) return;
+            if (location.search.indexOf('v=' + encodeURIComponent(m[1])) > -1) return;
+            var jobs = [];
+            if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (x) { return x.unregister(); })); }));
+            if (window.caches && caches.keys) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+            Promise.all(jobs).catch(function () {}).then(function () { location.replace(base + '?v=' + encodeURIComponent(m[1]) + location.hash); });
+        }).catch(function () {});
+    }
+    check();
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') check(); });
+    window.addEventListener('pageshow', function (e) { if (e.persisted) check(); });
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>فلوسي</title>
 <meta name="theme-color" content="#0d9488">
