@@ -3,30 +3,91 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
-<meta name="app-build" content="20261203-2028">
+<meta name="app-build" content="20261203-2036">
 <script>
 (function () {
     // Auto-update: on every launch/resume, ask the server for the newest page (bypassing any cache) and reload once if its build stamp differs.
     var cur = (document.querySelector('meta[name="app-build"]') || {}).content || '';
     var last = 0;
-    function check() {
+    function formOpen() {
+        var els = document.querySelectorAll('textarea, input[type=text], input[type=number], input[type=tel], input:not([type])');
+        for (var i = 0; i < els.length; i++) { var e = els[i]; if (e.offsetParent !== null && String(e.value || '').trim() !== '') return true; }
+        return false;
+    }
+    function toast(t) {
+        var d = document.getElementById('ptr-toast');
+        if (!d) { d = document.createElement('div'); d.id = 'ptr-toast'; d.style.cssText = 'position:fixed;top:calc(env(safe-area-inset-top,0px) + 14px);left:50%;transform:translateX(-50%);z-index:99999;background:rgba(15,23,42,.92);color:#fff;font:800 14px Cairo,sans-serif;padding:9px 16px;border-radius:999px;direction:rtl;pointer-events:none;transition:opacity .3s;max-width:90%;text-align:center'; document.body.appendChild(d); }
+        d.textContent = t; d.style.opacity = 1; clearTimeout(d._t); d._t = setTimeout(function () { d.style.opacity = 0; }, 2600);
+    }
+    // force=true (pull-to-refresh): always ask the server. Returns a promise of 'same' | 'reload' | 'deferred' | 'error'.
+    function check(force) {
         var now = Date.now();
-        if (now - last < 20000) return;
+        if (!force && now - last < 20000) return Promise.resolve('skip');
         last = now;
         var base = location.href.split('#')[0].split('?')[0];
-        fetch(base + '?_=' + now, { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+        return fetch(base + '?_=' + now, { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
             var m = t.match(/<meta name="app-build" content="([^"]*)"/);
-            if (!m || m[1] === cur) return;
-            if (location.search.indexOf('v=' + encodeURIComponent(m[1])) > -1) return;
+            if (!m || m[1] === cur) return 'same';
+            if (location.search.indexOf('v=' + encodeURIComponent(m[1])) > -1) return 'same';
+            if (formOpen()) { return 'deferred'; }
             var jobs = [];
             if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (x) { return x.unregister(); })); }));
             if (window.caches && caches.keys) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
-            Promise.all(jobs).catch(function () {}).then(function () { location.replace(base + '?v=' + encodeURIComponent(m[1]) + location.hash); });
-        }).catch(function () {});
+            return Promise.all(jobs).catch(function () {}).then(function () { location.replace(base + '?v=' + encodeURIComponent(m[1]) + location.hash); return 'reload'; });
+        }).catch(function () { return 'error'; });
     }
-    check();
-    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') check(); });
-    window.addEventListener('pageshow', function (e) { if (e.persisted) check(); });
+    // Pull-to-refresh
+    var ind = null, sy = 0, dy = 0, pulling = false, busy = false;
+    function mkInd() {
+        ind = document.createElement('div');
+        ind.style.cssText = 'position:fixed;top:0;left:50%;margin-left:-20px;width:40px;height:40px;z-index:99998;border-radius:50%;background:#fff;box-shadow:0 6px 18px rgba(15,23,42,.25);display:grid;place-items:center;opacity:0;pointer-events:none;transform:translateY(-50px)';
+        ind.innerHTML = '<svg id="ptr-svg" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#0d9488" stroke-width="3" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7"/></svg>';
+        var st = document.createElement('style'); st.textContent = '@keyframes ptrspin{to{transform:rotate(360deg)}}';
+        document.head.appendChild(st); document.body.appendChild(ind);
+    }
+    function setInd(y, spin) {
+        if (!ind) mkInd();
+        var top = Math.min(y, 90) - 50 + (env0());
+        ind.style.transition = 'none'; ind.style.opacity = Math.min(1, y / 50);
+        ind.style.transform = 'translateY(' + (Math.min(y, 90) - 50 + env0()) + 'px)';
+        var sv = ind.firstChild; sv.style.animation = spin ? 'ptrspin .8s linear infinite' : 'none'; if (!spin) sv.style.transform = 'rotate(' + (y * 4) + 'deg)';
+    }
+    function env0() { return 8; }
+    function hideInd() { if (!ind) return; ind.style.transition = 'transform .25s, opacity .25s'; ind.style.opacity = 0; ind.style.transform = 'translateY(-50px)'; }
+    function atTop() { return (window.scrollY || document.documentElement.scrollTop || 0) <= 0; }
+    document.addEventListener('touchstart', function (e) {
+        if (busy || e.touches.length !== 1 || !atTop()) { pulling = false; return; }
+        var t = e.target; while (t && t !== document.body) { if (t.scrollTop > 0) { pulling = false; return; } t = t.parentNode; }
+        sy = e.touches[0].clientY; dy = 0; pulling = true;
+    }, { passive: true });
+    document.addEventListener('touchmove', function (e) {
+        if (!pulling) return;
+        dy = e.touches[0].clientY - sy;
+        if (dy <= 0 || !atTop()) { if (dy <= 0) { pulling = dy > 0; hideInd(); } return; }
+        if (e.cancelable) e.preventDefault();
+        setInd(dy * 0.5, false);
+    }, { passive: false });
+    function endPull() {
+        if (!pulling) return; pulling = false;
+        if (dy * 0.5 < 45) { hideInd(); return; }
+        busy = true; setInd(60, true);
+        var t0 = Date.now();
+        check(true).then(function (res) {
+            var wait = Math.max(0, 700 - (Date.now() - t0));
+            setTimeout(function () {
+                busy = false; hideInd();
+                if (res === 'same') toast('✔ أنت على آخر نسخة');
+                else if (res === 'deferred') toast('في تحديث جديد. اقفل الفورم المفتوح واسحب تاني عشان يتطبّق من غير ما تخسر حاجة');
+                else if (res === 'error') toast('مفيش نت دلوقتي، جرّب تاني');
+            }, wait);
+        });
+    }
+    document.addEventListener('touchend', endPull, { passive: true });
+    document.addEventListener('touchcancel', function () { pulling = false; hideInd(); }, { passive: true });
+    window.__ptrCheck = check;
+    check(false);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') check(false); });
+    window.addEventListener('pageshow', function (e) { if (e.persisted) check(false); });
 })();
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
