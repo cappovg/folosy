@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
-<meta name="app-build" content="20261208-0365">
+<meta name="app-build" content="20261208-0366">
 <script>
 (function () {
     // Auto-update: on every launch/resume, ask the server for the newest page (bypassing any cache) and reload once if its build stamp differs.
@@ -101,13 +101,13 @@
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png">
 <link rel="icon" type="image/png" href="apple-touch-icon.png">
-<link rel="stylesheet" href="app.css?v=20261208-0365">
+<link rel="stylesheet" href="app.css?v=20261208-0366">
 </head>
 <body>
 <div id="root"></div>
 <script>
 (function () {
-    var v = '20261208-0365', n = 4, list = [];
+    var v = '20261208-0366', n = 4, list = [];
     for (var i = 1; i <= n; i++) list.push(fetch('app.' + i + '.js?v=' + v, { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.text(); }));
     Promise.all(list).then(function (p) {
         var s = document.createElement('script'); s.text = p.join(''); document.body.appendChild(s);
